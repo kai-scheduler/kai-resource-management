@@ -11,8 +11,12 @@ departments, node pools, queues, and workload placement.
 
 The KAI Resource Management Helm chart source is available under
 [`deployments/kai-resource-management-chart`](deployments/kai-resource-management-chart/README.md).
-There is not yet a published release, so cluster administrators must currently
-package the chart from source and supply compatible controller images.
+Releases are published to GitHub Container Registry: the Helm chart at
+`oci://ghcr.io/kai-scheduler/kai-resource-management/kai-resource-management`
+and the controller images under `ghcr.io/kai-scheduler/kai-resource-management`.
+The [quickstart](docs/getting-started/quickstart.md) installs the latest release, and
+[GitHub Releases](https://github.com/kai-scheduler/kai-resource-management/releases)
+lists the versions and their changes.
 
 ## Scope
 
