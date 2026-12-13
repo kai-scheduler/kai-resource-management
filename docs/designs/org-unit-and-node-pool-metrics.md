@@ -415,19 +415,17 @@ A pod can ask for its share in two ways:
 
 ## Stories
 
-1. API module: `spec.global.prometheusRule`; release and bump the pin.
-2. krm-operator: write the queue-label mapping onto `kai-config`, with merge, collision
-   condition and RBAC.
-3. project-controller: `<p>_project_namespace_info` and `<p>_queue_ancestor_info`.
-4. Rules package, promtool harness and Makefile target; quota and allocation rules.
-5. krm-operator: PrometheusRule operand (needs 1 and 4).
-6. Node and node pool capacity, CPU and memory utilization rules.
-7. Project and department CPU and memory usage and utilization rules, rolled up through
-   `queue_ancestor_info`.
-8. GPU rules: weighted utilization from DCGM and metricsd, node pool GPU memory. Whole-GPU
-   pods first; shared-GPU pods once story 10 is released.
-9. Docs: metrics reference, the KRMConfig field, wiring Prometheus (`ruleSelector`
-   labels, `external_labels` for the cluster label, required exporters), and resolving
-   `kai-config` collisions in co-install.
-10. KAI: export GPUs per pod, and fix fractions on several GPUs and DRA GPUs in
-    `queue_allocated_gpus` (see What we need from KAI).
+Tracked under [#165](https://github.com/kai-scheduler/kai-resource-management/issues/165).
+
+- API module: `spec.global.prometheusRule` (#185).
+- krm-operator: queue-label mapping on `kai-config` (#186).
+- project-controller: `project_namespace_info` (#187) and `queue_ancestor_info` (#247).
+- Rules package, promtool harness, quota and allocation rules (#188).
+- krm-operator: PrometheusRule operand (#189).
+- Node and node pool capacity (#190), and CPU and memory utilization (#248).
+- Project and department CPU and memory usage (#191).
+- Node and node pool GPU utilization and GPU memory (#192).
+- Project and department GPU utilization (#249), after the KAI change below.
+- Docs: metrics reference and Prometheus setup (#193).
+- KAI Scheduler: export GPUs per pod, and fix fractions on several GPUs and DRA GPUs in
+  `queue_allocated_gpus` (see [What we need from KAI](#what-we-need-from-kai)).
