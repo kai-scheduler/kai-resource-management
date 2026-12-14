@@ -36,7 +36,7 @@ code (`*.test.ts` / `*.test.tsx`).
 
 ## Running against a cluster
 
-You need Node.js 22 or later and the
+You need Node.js 24 or later (CI uses 26) and the
 [Headlamp desktop app](https://headlamp.dev/docs/latest/installation/desktop/),
 with a kubeconfig context for a cluster that runs KAI Resource Management.
 

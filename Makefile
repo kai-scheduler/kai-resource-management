@@ -92,7 +92,7 @@ $(SERVICE_NAMES):
 lint: fmt-check lint-go ## Run all static checks.
 
 .PHONY: headlamp-plugin-build
-headlamp-plugin-build: ## Install, lint, type-check, test and build the Headlamp plugin; requires Node.js 22 or later.
+headlamp-plugin-build: ## Install, lint, type-check, test and build the Headlamp plugin; requires Node.js 24 or later.
 	npm --prefix headlamp-plugin ci
 	npm --prefix headlamp-plugin run lint
 	npm --prefix headlamp-plugin run tsc
