@@ -488,6 +488,10 @@ github.com/onsi/gomega
 Licensed under the MIT License
 Copyright (c) 2013-2014 Onsi Fakhouri
 
+github.com/stretchr/testify
+Licensed under the MIT License
+Copyright (c) 2012-2020 Mat Ryer, Tyler Bunnell and contributors.
+
 github.com/twitchyliquid64/golang-asm
 Licensed under the BSD 3-Clause "New" or "Revised" License
 Copyright (c) 2009 The Go Authors. All rights reserved.
