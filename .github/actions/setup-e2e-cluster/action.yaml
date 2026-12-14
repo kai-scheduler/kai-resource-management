@@ -19,7 +19,7 @@ inputs:
   go_version:
     description: Go toolchain to install
     required: false
-    default: '1.26.8'
+    default: '1.26.12'
   helm_version:
     description: Helm to install
     required: false
