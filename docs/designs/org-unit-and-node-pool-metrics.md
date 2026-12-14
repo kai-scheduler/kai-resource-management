@@ -83,6 +83,8 @@ and, for every Queue, one series per queue on its path to the root, itself inclu
 <p>_queue_ancestor_info{queue_name, ancestor_queue} 1
 ```
 
+Both are info gauges: always `1`, with the data in their labels.
+
 For example, with the department `research` holding the department `vision`, which holds the
 project `team-a`, on the node pool `h100`:
 
@@ -178,6 +180,8 @@ Names follow `<p>_<measure>_per_<scope>`.
   - Node and node pool: how busy the hardware is. Every GPU and core counts, allocated or
     not.
 - GPU utilization is the share of time the GPU was running work (see below).
+- All recorded metrics are gauges: current values, not running totals. CPU usage starts
+  as a counter in cAdvisor, and the rules take its `rate`.
 
 ### Per queue
 
