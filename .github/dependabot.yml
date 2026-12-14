@@ -12,6 +12,20 @@ updates:
       prefix: "build"
       include: "scope"
 
+  # npm packages of the Headlamp plugin, grouped into one weekly pull request.
+  # A fixed scope: include "scope" would title devDependency bumps "deps-dev",
+  # which Validate PR Title rejects.
+  - package-ecosystem: "npm"
+    directory: "/headlamp-plugin"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      headlamp-plugin:
+        patterns:
+          - "*"
+
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:

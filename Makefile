@@ -46,7 +46,9 @@ LICENSE_IGNORES := \
 	-ignore 'cover.out' \
 	-ignore 'coverage.out' \
 	-ignore 'launch.json' \
-	-ignore '.DS_Store'
+	-ignore '.DS_Store' \
+	-ignore 'headlamp-plugin/node_modules/**' \
+	-ignore 'headlamp-plugin/dist/**'
 
 .DEFAULT_GOAL := help
 
@@ -88,6 +90,14 @@ $(SERVICE_NAMES):
 
 .PHONY: lint
 lint: fmt-check lint-go ## Run all static checks.
+
+.PHONY: headlamp-plugin-build
+headlamp-plugin-build: ## Install, lint, type-check, test and build the Headlamp plugin; requires Node.js 22 or later.
+	npm --prefix headlamp-plugin ci
+	npm --prefix headlamp-plugin run lint
+	npm --prefix headlamp-plugin run tsc
+	npm --prefix headlamp-plugin run test
+	npm --prefix headlamp-plugin run build
 
 .PHONY: gen-license
 gen-license: addlicense ## Add missing Apache-2.0 headers to source and configuration files.
