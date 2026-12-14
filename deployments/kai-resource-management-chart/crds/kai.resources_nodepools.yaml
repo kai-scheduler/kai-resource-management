@@ -57,8 +57,10 @@ spec:
                   to this nodepool.
                 type: string
               labelValue:
-                description: LabelValue is the label value a node must have to be
-                  assigned to this nodepool.
+                description: |-
+                  LabelValue is the label value a node must have to be assigned to this nodepool.
+                  It cannot be empty: a node's empty nodepool label means it is unassigned.
+                minLength: 1
                 type: string
               preferredNetworkTopologyName:
                 description: PreferredNetworkTopologyName is the name of the NetworkTopology
