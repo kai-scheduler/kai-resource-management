@@ -81,8 +81,14 @@ if [ "$SKIP_KRM_INSTALL" = "true" ]; then
 fi
 
 if [ "$SKIP_BUILD" != "true" ]; then
+  # A docker-container buildx builder keeps the result in its build cache unless
+  # told to load it, and the step below would then pick up stale images.
+  BUILDX_ARGS=${DOCKER_BUILDX_ADDITIONAL_ARGS:-}
+  if [[ " $BUILDX_ARGS " != *" --load "* && " $BUILDX_ARGS " != *" --push "* && "$BUILDX_ARGS" != *--output* ]]; then
+    BUILDX_ARGS="${BUILDX_ARGS:+$BUILDX_ARGS }--load"
+  fi
   echo "Building images..."
-  make build VERSION="$VERSION"
+  make build VERSION="$VERSION" DOCKER_BUILDX_ADDITIONAL_ARGS="$BUILDX_ARGS"
 fi
 
 echo "Loading images into kind..."
