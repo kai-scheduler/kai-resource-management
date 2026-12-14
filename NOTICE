@@ -143,7 +143,7 @@ Copyright 2015-2025 go-swagger maintainers
 
 github.com/go-openapi/jsonreference
 Licensed under the Apache License 2.0
-Copyright 2013 sigu-399 ( https://github.com/sigu-399 )
+Copyright 2015-2025 go-swagger maintainers
 
 github.com/go-openapi/swag
 Licensed under the Apache License 2.0
@@ -391,7 +391,7 @@ Copyright The OpenTelemetry Authors
 
 go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
 Licensed under the Apache License 2.0
-Copyright The OpenTelemetry Authors
+Copyright 2009 The Go Authors.
 
 go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp
 Licensed under the Apache License 2.0
@@ -406,6 +406,10 @@ Licensed under the Apache License 2.0
 Copyright 2009 The Go Authors.
 
 go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc
+Licensed under the Apache License 2.0
+Copyright 2009 The Go Authors.
+
+go.opentelemetry.io/otel/log
 Licensed under the Apache License 2.0
 Copyright 2009 The Go Authors.
 
