@@ -24,6 +24,7 @@ jobs:
       # A release pull request changes only the changelog, yet it is the last run before
       # the release ships the KAI Scheduler its version range now resolves to.
       code: ${{ steps.filter.outputs.code == 'true' || startsWith(github.head_ref, 'release/prepare-') }}
+      headlamp-plugin: ${{ steps.filter.outputs.headlamp-plugin }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -43,11 +44,17 @@ jobs:
               - '!**/*.md'
               - '!docs/**'
               - '!.changes/**'
+              - '!headlamp-plugin/**'
+            # One pattern: with predicate-quantifier "every", a file must match all of them.
+            headlamp-plugin:
+              - '{headlamp-plugin/**,Makefile,.github/workflows/on-pr.yaml}'
 
-  # Runs on every pull request, without a path filter: it takes about a minute and
-  # also catches plugin breakage from dependency bumps.
+  # Runs only when the plugin, its make target or this workflow changes. The
+  # plugin's packages are pinned by its lockfile, so other changes cannot break it.
   headlamp-plugin:
     name: Headlamp Plugin Build
+    needs: [ check-build-and-test-required ]
+    if: needs.check-build-and-test-required.outputs.headlamp-plugin == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -307,7 +314,7 @@ jobs:
     steps:
       - name: Skip message
         run: |
-          echo "Skipping build and test since only documentation files (.md or docs/) were changed."
+          echo "Skipping build and test since only documentation files (.md or docs/) or the Headlamp plugin (headlamp-plugin/) were changed."
 
   e2e-tests:
     name: Run E2E Tests
