@@ -49,7 +49,10 @@ KAI's queue-controller copies queue labels onto its `<k>_queue_*` metrics when
 `kai-config` sets `spec.queueController.queueLabelToMetricLabel`. KRM queues already carry
 the three labels it needs: project, department name and node pool.
 
-- krm-operator writes two fields on `kai-config`, bundled or pre-existing KAI alike:
+- krm-operator patches the queue label mappings in `kai-config` only when
+  `spec.global.prometheusRule.enabled` is true. When disabled, it leaves existing
+  mappings untouched, including any KRM added while enabled.
+- The patch covers two fields for both bundled and pre-existing KAI installations:
   - `queueLabelToMetricLabel`: `<project label key>=project,<department label key>=department,<node pool label key>=nodepool`
   - `queueLabelToDefaultMetricValue`: `<node pool label key>=<default node pool name>`
   - same as runai does today
@@ -58,6 +61,7 @@ the three labels it needs: project, department name and node pool.
 - An existing value is extended, not replaced. If a key KRM needs is already mapped to a
   different label, KRM leaves the field alone and reports a KRMConfig condition. Resolving
   that is the admin's job, and the co-install docs say so.
+  See [Open questions](#open-questions) for other label conflicts and their effect on recording rules.
 - The write is a step in the krm-operator reconcile, outside the operand machinery, so
   `kai-config` never gets an owner reference. Uninstall leaves the fields; they are
   harmless.
@@ -143,8 +147,10 @@ A new operand in `pkg/operator/operands/prometheus-rules`:
   samples out, one spec per rule.
 - promtool runs from a pinned container behind a root Makefile target that `make test`
   calls.
-- Operand specs cover the gate, labels and namespace. kai-config specs cover add, merge,
-  collision and no-op.
+- Operand specs cover the gate, labels and namespace.
+- `kai-config` specs cover add, merge, collision and no-op. They also verify that
+  krm-operator sends no queue label patch when rules are disabled, including after
+  switching from enabled to disabled.
 
 ## Recorded metrics
 
@@ -273,7 +279,7 @@ optional. A node joins its pool through
 | `gpu_count`, `cpu_cores_count`, `total_memory_bytes` | `kube_node_status_capacity{resource="nvidia_com_gpu" / "cpu" / "memory"}` |
 | `gpu_memory_total_mebibytes` | DCGM `FB_USED + FB_FREE + FB_RESERVED` |
 | `allocated_*` (per node pool only) | sum of the root queues in the pool |
-| `gpu_utilization` | average `DCGM_FI_DEV_GPU_UTIL` over the pool's GPUs |
+| `gpu_utilization` | average `DCGM_FI_DEV_GPU_UTIL` across whole GPUs. See [Open questions](#open-questions) for MIG |
 | `gpu_memory_utilization` | `100 × FB_USED / gpu_memory_total` |
 | `used_cpu_cores`, `used_memory_bytes` | node-exporter used CPU and memory |
 | `cpu_utilization`, `memory_utilization` | `100 × used / capacity` |
@@ -295,22 +301,22 @@ pod ─► podgroup-controller ─► PodGroup status ─► queue-controller �
        "what this pod holds"    sum of its pods    sum of PodGroups and child queues
 ```
 
-We use that chain as is, with three changes to KAI:
+KAI already [multiplies the fraction by the device count](https://github.com/kai-scheduler/KAI-Scheduler/blob/35d9d35/pkg/podgroupcontroller/controllers/resources/fraction.go#L53-L58).
+For example, a pod requesting half of each of two GPUs holds one GPU in total.
+
+Two changes remain in KAI.
 
 1. **New: GPUs per pod.** podgroup-controller already works out how much GPU each pod
    holds. It should also export it, for example
    `<k>_pod_allocated_gpus{namespace, pod, pod_uid}`. The rules use it as the weight in GPU
    utilization. It comes from the same calculation as `queue_allocated_gpus`, so the two
    always agree.
-2. **Fix: a fraction on several GPUs.** A pod with `gpu-fraction: 0.5` on 2 GPUs holds 1
-   GPU, but KAI counts 0.5. It ignores `gpu-fraction-num-devices`.
-3. **Fix: DRA GPUs.** They are stored under the device class name, for example
+2. **Fix: DRA GPUs.** They are stored under the device class name, for example
    `gpu.nvidia.com`. `queue_allocated_gpus` only reads names ending in `/gpu`, so they are
    left out.
 
-Until 1 is released, GPU utilization counts whole-GPU pods only, which the rules can weigh
-by their GPU request from kube-state-metrics. Until 2 and 3 are fixed, those pods are
-under-counted in allocation, and in utilization once 1 exists.
+Full support for shared GPUs in #249 depends on the per-pod allocation metric.
+See [Open questions](#open-questions) for the initial scope of #249.
 
 ## Limitations
 
@@ -318,6 +324,12 @@ under-counted in allocation, and in utilization once 1 exists.
 - Parent-queue totals lag a few seconds per tree level.
 - GPU utilization needs DCGM with pod mapping turned on, and metricsd for shared GPUs. A
   pod with no reading is left out of the average, not counted as idle.
+- **SM-sharing.** Queue, project and department GPU utilization is an allocation-weighted
+  average of pod activity. With SM-sharing, pods can run concurrently on the same GPU.
+  metricsd estimates each pod's activity from its processes. DCGM measures streaming
+  multiprocessor (SM) activity across the GPU. Neither tells us how many SMs each pod used.
+  For example, if a project's two pods each hold half a GPU and both report 100% activity,
+  the project reports 100% utilization even if some SMs were idle during that interval.
 - The totals follow KAI's queue tree, not the department tree. A sub-department whose parent
   has no queue in a node pool, or that is held as a root to avoid a loop, is missing from its
   parent department's totals in that pool. Its own series and the node pool totals still
@@ -335,6 +347,45 @@ under-counted in allocation, and in utilization once 1 exists.
   be a sum of pod requests, which can differ from what KAI charges the queues.
 - **Metrics per GPU.** The rules compute utilization per GPU on the way to node and node
   pool, but do not record it. It can be added later for per-GPU dashboards.
+
+## Open questions
+
+### Should a queue label conflict block all KRM recording rules?
+
+Section 1 covers a customer mapping `project=my_project` when KRM needs `project=project`.
+What if the customer instead maps `team=project`? The source keys differ, but both mappings
+use the same Prometheus label. A rule grouping by `project` could silently report a team's
+allocation as a project's allocation.
+
+**Preferred approach (pending review)**
+
+- Check for conflicts in both directions, including collisions with KAI's built-in metric
+  labels such as `queue_name`. Preserve the customer's configuration and report the
+  conflicting mappings in a KRMConfig condition so the admin can resolve them.
+- While a conflict exists, skip creating KRM's `PrometheusRule`. If KRM already manages
+  one, remove it on reconciliation. This stops all KRM recording rules. The underlying
+  exporters continue to publish their metrics.
+- Once the conflict is resolved, clear the condition and restore the `PrometheusRule`
+  if rules are enabled and the CRD is available.
+
+A complete gap in KRM's recorded metrics may be easier to spot than a few missing or
+misattributed series. The KRMConfig condition explains the cause. The trade-off is that
+dashboards and alerts also lose valid hardware metrics, such as node pool capacity.
+Should we keep those independent rules running during a conflict?
+
+### How should MIG slices count toward node and node pool GPU utilization? (#192)
+
+Should each MIG slice count as one reading, or should we combine slices first so each
+physical GPU has equal weight? Counting slices separately gives more weight to GPUs
+with more slices. If we combine them, how should we weight slices of different sizes?
+
+### Should we ship whole-GPU utilization before KAI exports per-pod allocation? (#249)
+
+For queues, projects and departments, we could initially weight whole-GPU pods by their
+GPU requests from kube-state-metrics. This would exclude fractional pods and MIG slices,
+so a project with mixed workloads would see only part of its usage. Should we ship that
+limited view or wait for KAI's per-pod metric? Node and node pool rules (#192) can
+proceed independently.
 
 ## Resolved questions
 
@@ -429,7 +480,7 @@ Tracked under [#165](https://github.com/kai-scheduler/kai-resource-management/is
 - Node and node pool capacity (#190), and CPU and memory utilization (#248).
 - Project and department CPU and memory usage (#191).
 - Node and node pool GPU utilization and GPU memory (#192).
-- Project and department GPU utilization (#249), after the KAI change below.
+- Queue, project and department GPU utilization (#249). See [Open questions](#open-questions) for rollout.
 - Docs: metrics reference and Prometheus setup (#193).
-- KAI Scheduler: export GPUs per pod, and fix fractions on several GPUs and DRA GPUs in
+- KAI Scheduler: export GPUs per pod and include DRA GPUs in
   `queue_allocated_gpus` (see [What we need from KAI](#what-we-need-from-kai)).
