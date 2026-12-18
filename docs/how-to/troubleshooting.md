@@ -317,10 +317,22 @@ kubectl get nodes -l kai.scheduler/to-exclude=true
 ```
 
 `Applied` `False` with reason `ToBeExcludedNodes` means in progress, not failed. The nodes
-listed by the second command still run workloads of their current node pool. Each one is
-cordoned, so nothing new lands on it, and moves to `kai-excluded-nodes` once that work is
-gone. Nothing is evicted. See [Exclusion is
+listed by the second command still run workloads of their current node pool, and each one
+moves to `kai-excluded-nodes` within a second or so of that work being gone. Nothing is
+evicted. See [Exclusion is
 graceful](exclude-nodes-from-management.md#exclusion-is-graceful).
+
+Do not rely on the cordon while a node drains. The exclusion marks the node unschedulable,
+but its node pool's own reconcile clears that again, so the two alternate for as long as
+the node drains: `kubectl get nodes` shows it as `Ready` or `Ready,SchedulingDisabled`
+depending on the moment, and a new KAI Scheduler pod for that node pool can still land on
+it. A `kubectl cordon` of your own is cleared the same way. To keep new work off the node,
+taint it, and remove the taint once it has moved:
+
+```bash
+kubectl taint node <node> example.com/draining=true:NoSchedule
+kubectl taint node <node> example.com/draining-
+```
 
 Trust the label over the message. The message names at most five nodes, then `and N more`,
 and is rewritten only when the condition's status or reason changes, so it can still name a
@@ -339,7 +351,7 @@ lasts means nodepool-controller is not running or cannot write the status. Check
 
 ```bash
 kubectl -n kai-resource-management get deploy nodepool-controller
-kubectl -n kai-resource-management logs deploy/nodepool-controller --tail=200 | grep -iE 'managed nodes config|reconcile loop'
+kubectl -n kai-resource-management logs deploy/nodepool-controller | grep -iE 'managed nodes config|reconcile loop' | tail -20
 ```
 
 If there is no `status` at all, check the name: an object with any other name is ignored.
@@ -377,8 +389,9 @@ kubectl delete managednodesconfig kai-managed-nodes-config
 ```
 
 The controller then treats every node as included. Excluded nodes leave `kai-excluded-nodes`
-for the `default` node pool, and a node still draining loses `kai.scheduler/to-exclude` and
-stays in its pool. There is nothing to drain on the way back. See [Reversing
+for the `default` node pool, and from there move on to any node pool whose label they carry.
+A node still draining loses `kai.scheduler/to-exclude` and stays in its pool. There is
+nothing to drain on the way back. See [Reversing
 it](exclude-nodes-from-management.md#reversing-it). If a node that was draining stays
 cordoned, see [Node pool is `Unschedulable`](#node-pool-is-unschedulable).
 
@@ -401,8 +414,9 @@ are the ones holding it; for the `default` node pool both are empty.
 Nothing is evicted, so you can:
 
 - Wait for those workloads to finish.
-- Delete them if you need the node out now. The node is cordoned, so replacements land
-  elsewhere.
+- Delete them if you need the node out now. Taint the node first, as in [A node is still
+  in its old node pool](#a-node-is-still-in-its-old-node-pool-after-creating-the-config):
+  the cordon does not hold while the node drains, so replacements can land back on it.
 - Widen `inclusion_criteria` if the node should stay after all. The marker is removed and
   the node keeps its pool. Edit the config rather than the node's labels: relabelling a
   draining node does not clear the marker until the config itself is next reconciled.
