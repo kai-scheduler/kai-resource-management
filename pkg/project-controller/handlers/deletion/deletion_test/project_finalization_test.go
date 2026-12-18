@@ -15,6 +15,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/client-go/tools/events"
 	cli "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -34,7 +35,7 @@ var _ = Describe("Project Finalization", func() {
 
 		project.Finalizers = append(project.Finalizers, config.FinalizerName())
 		client = fake.NewClientBuilder().WithScheme(scheme).Build()
-		reconciler = NewProjectReconciler(client, client, nil, nil, config.NewProjectReconcilerConfig())
+		reconciler = NewProjectReconciler(client, client, nil, nil, config.NewProjectReconcilerConfig(), &events.FakeRecorder{})
 		// We're not testing the deletion handlers in this test
 		SetUnexportedField(reconciler, "deletionHandlers", []ProjectResourceDeletionHandler{})
 

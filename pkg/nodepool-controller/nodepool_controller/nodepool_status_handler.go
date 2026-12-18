@@ -18,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	phaseevents "github.com/kai-scheduler/kai-resource-management/pkg/common/phase-events"
 	"github.com/kai-scheduler/kai-resource-management/pkg/nodepool-controller/common"
 	"github.com/kai-scheduler/kai-resource-management/pkg/nodepool-controller/config"
 	"github.com/kai-scheduler/kai-resource-management/pkg/nodepool-controller/operands/kai-scheduler/resources"
@@ -28,10 +29,30 @@ const MNNVLLabel = v1alpha1.DefaultGPUNetworkAccelerationLabelKey
 
 func (npc *NodePoolController) updateNodePoolStatusIfNeeded(ctx context.Context,
 	nodePoolWithUpdatedStatus *v1alpha1.NodePool, nodePool *v1alpha1.NodePool) error {
-	if !isStatusEqual(&nodePoolWithUpdatedStatus.Status, &nodePool.Status) {
-		return npc.updateNodePoolStatus(ctx, nodePoolWithUpdatedStatus)
+	if isStatusEqual(&nodePoolWithUpdatedStatus.Status, &nodePool.Status) {
+		return nil
 	}
+
+	// Read before patching: the patch response overwrites the status of the patched object.
+	previousPhase := nodePool.Status.Phase
+	phase := nodePoolWithUpdatedStatus.Status.Phase
+	message := nodePoolWithUpdatedStatus.Status.Message
+	if err := npc.updateNodePoolStatus(ctx, nodePoolWithUpdatedStatus); err != nil {
+		return err
+	}
+
+	phaseevents.Record(npc.recorder, nodePoolWithUpdatedStatus, nodePoolPhaseEventType(phase),
+		string(previousPhase), string(phase), message)
 	return nil
+}
+
+func nodePoolPhaseEventType(phase v1alpha1.NodePoolPhase) string {
+	switch phase {
+	case v1alpha1.NodePoolUnschedulable, v1alpha1.NodePoolMissingPrerequisites:
+		return corev1.EventTypeWarning
+	default:
+		return corev1.EventTypeNormal
+	}
 }
 
 func (npc *NodePoolController) updateNodePoolStatus(ctx context.Context, nodePool *v1alpha1.NodePool) error {

@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -56,7 +57,7 @@ var _ = Describe("ManagedNodesConfig status reconciliation", func() {
 			WithObjects(existing...).
 			Build()
 		return NewManagedNodesConfigController(c, scheme,
-			nodepool_controller.NewNodePoolController(c, scheme, &common.NodePoolControllerParams{}))
+			nodepool_controller.NewNodePoolController(c, scheme, &common.NodePoolControllerParams{}, &events.FakeRecorder{}))
 	}
 
 	nodeRequest := func(name string) MNCReconcileRequest {

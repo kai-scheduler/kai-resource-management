@@ -16,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -265,7 +266,7 @@ var _ = Describe("NodePool status when its partition's SchedulingShard is not it
 		k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(nodePool, foreignShard).
 			WithIndex(&kaiv1.SchedulingShard{}, common.SchedulingShardPartitionField, SchedulingShardPartitionIndexer).
 			Build()
-		npc := NewNodePoolController(k8sClient, scheme, &common.NodePoolControllerParams{})
+		npc := NewNodePoolController(k8sClient, scheme, &common.NodePoolControllerParams{}, &events.FakeRecorder{})
 
 		Expect(npc.reconcileScheduler(ctx, nodePool)).To(MatchError(ContainSubstring("admin-shard")))
 		unchanged := &kaiv1.SchedulingShard{}
