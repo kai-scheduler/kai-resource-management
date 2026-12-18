@@ -1,0 +1,6 @@
+kind: Added
+body: |-
+  Record an Event each time a NodePool or Project changes phase, so kubectl describe shows why
+custom:
+  Author: "eswarscode"
+  Issue: "259"

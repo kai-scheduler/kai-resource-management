@@ -67,7 +67,7 @@ var _ = Describe("Project Reconciler Tests", func() {
 		projectConfig.CreateNamespaces = true
 		projectConfig.CreateRoleBindings = true
 		projectConfig.NodePoolLabelKey = NodePoolLabelKey
-		reconciler = NewProjectReconciler(k8sClient, k8sClient, scheme, projectEvents, projectConfig)
+		reconciler = NewProjectReconciler(k8sClient, k8sClient, scheme, projectEvents, projectConfig, &events.FakeRecorder{})
 		project = *TestProject.DeepCopy()
 		modifiedProject = *KaiModifiedTestProject.DeepCopy()
 		namespace = *TestNamespace.DeepCopy()
@@ -365,7 +365,7 @@ var _ = Describe("Project Reconciler Tests", func() {
 			WithObjects(deletedProject).
 			Build()
 
-		reconcilerWithDeletedObjects := NewProjectReconciler(k8sClientWithDeletedProject, k8sClientWithDeletedProject, scheme, projectEvents, projectConfig)
+		reconcilerWithDeletedObjects := NewProjectReconciler(k8sClientWithDeletedProject, k8sClientWithDeletedProject, scheme, projectEvents, projectConfig, &events.FakeRecorder{})
 		Expect(reconcilerWithDeletedObjects.Create(context.TODO(), &namespace)).To(Succeed())
 		Expect(reconcilerWithDeletedObjects.Create(context.TODO(), &queue)).To(Succeed())
 
@@ -398,7 +398,7 @@ var _ = Describe("Project Reconciler Tests", func() {
 		By("Project Status is correct after finalization", func() {
 			actualProject := kaiv1alpha1.Project{}
 			Expect(reconcilerWithDeletedObjects.GetProject(projectReconcileRequest, &actualProject)).To(Succeed())
-			Expect(actualProject.Status.Phase).To(Equal(kaiv1alpha1.Ready))
+			Expect(actualProject.Status.Phase).To(Equal(kaiv1alpha1.ProjectPhase(handlers.PhaseDeleting)))
 			Expect(actualProject.Status.Message).To(Equal(""))
 			Expect(len(actualProject.Status.Conditions)).ToNot(Equal(0))
 		})
@@ -441,7 +441,7 @@ var _ = Describe("Project Reconciler Tests", func() {
 				Build()
 
 			config := config.NewProjectReconcilerConfig()
-			badReconciler = NewProjectReconciler(badK8sClient, badK8sClient, badScheme, projectEvents, config)
+			badReconciler = NewProjectReconciler(badK8sClient, badK8sClient, badScheme, projectEvents, config, &events.FakeRecorder{})
 		})
 
 		It("Queue handler fails - Project NotReady", func() {
@@ -487,7 +487,7 @@ var _ = Describe("Project Reconciler Tests", func() {
 				WithObjects(deletedProject).
 				Build()
 
-			reconcilerWithDeletedObjects := NewProjectReconciler(k8sClientWithDeletedProject, k8sClientWithDeletedProject, scheme, projectEvents, projectConfig)
+			reconcilerWithDeletedObjects := NewProjectReconciler(k8sClientWithDeletedProject, k8sClientWithDeletedProject, scheme, projectEvents, projectConfig, &events.FakeRecorder{})
 			Expect(badReconciler.Create(context.TODO(), &namespace)).To(Succeed())
 
 			_, err := reconcilerWithDeletedObjects.Reconcile(context.TODO(), projectReconcileRequest)
@@ -547,7 +547,7 @@ var _ = Describe("Project Reconciler Tests", func() {
 				WithObjects(underDepartment("a", "research"), underDepartment("b", "research"),
 					underDepartment("c", "platform")).
 				Build()
-			mapper := NewProjectReconciler(c, c, scheme, projectEvents, projectConfig)
+			mapper := NewProjectReconciler(c, c, scheme, projectEvents, projectConfig, &events.FakeRecorder{})
 
 			Expect(mapper.MapQueueToChildProjects(context.TODO(), queueOwnedBy("Department"))).To(ConsistOf(
 				ctrl.Request{NamespacedName: types.NamespacedName{Name: "a"}},

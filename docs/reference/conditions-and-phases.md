@@ -69,6 +69,7 @@ topology requires.
 | --- | --- |
 | `Ready` | Everything the project needs exists |
 | `NotReady` | Something does not. The conditions say what |
+| `Deleting` | Being deleted. Stays `Deleting` until the project is gone; `status.message` names anything still holding it |
 
 ### Project conditions
 
@@ -93,6 +94,34 @@ nothing blocks a project's deletion.
 | `Can't find namespace for project` | `spec.namespace` names a namespace that does not exist |
 | `Failed to create namespace for project` | The controller lacks permission, or the name is taken |
 | `'kai/project' label missing from namespace` | The namespace already belongs to a different project. One namespace, one project |
+
+---
+
+## Phase change Events
+
+Each time a node pool's or project's phase changes, its controller records one Event on it.
+The phase staying the same, even with a new message, records nothing.
+
+| Field | Value |
+| --- | --- |
+| Reason | The new phase |
+| Action | `UpdatePhase` |
+| Note | `Phase changed from <old> to <new>: <status.message>`, or `Phase set to <new>` for an object's first phase. Cut to 1024 bytes, ending `...` |
+| Reporting controller | `nodepool-controller` or `project-controller` |
+
+| Object | `Warning` phases | `Normal` phases |
+| --- | --- | --- |
+| NodePool | `Unschedulable`, `MissingPrerequisites` | `Ready`, `Empty`, `Deleting` |
+| Project | `NotReady` | `Ready`, `Deleting` |
+
+Node pools and projects are cluster-scoped, so their Events are in the `default`
+namespace:
+
+```bash
+kubectl get events -A --field-selector involvedObject.kind=NodePool,reason=Unschedulable
+```
+
+Events expire, by default after one hour. The phase in `status` is the current truth.
 
 ---
 

@@ -23,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -370,7 +371,7 @@ var _ = Describe("NodePoolController Tests", func() {
 			fakeClient = preTestSetup(ctx, stopper, testCase, scheme)
 
 			nodePoolControllerParams := &common.NodePoolControllerParams{}
-			npc = nodepool_controller.NewNodePoolController(fakeClient, scheme, nodePoolControllerParams)
+			npc = nodepool_controller.NewNodePoolController(fakeClient, scheme, nodePoolControllerParams, &events.FakeRecorder{})
 			npc.SetServiceMonitorEnabled(true)
 			mncc = managed_nodes_config.NewManagedNodesConfigController(fakeClient, scheme, npc)
 
@@ -3167,7 +3168,7 @@ var _ = Describe("Updating a nodepool's SchedulingShardConfig while a pod is run
 		}
 
 		k8sClient := preTestSetup(ctx, stopper, testCase, scheme)
-		npc := nodepool_controller.NewNodePoolController(k8sClient, scheme, &common.NodePoolControllerParams{})
+		npc := nodepool_controller.NewNodePoolController(k8sClient, scheme, &common.NodePoolControllerParams{}, &events.FakeRecorder{})
 		npc.SetServiceMonitorEnabled(true)
 		mncc := managed_nodes_config.NewManagedNodesConfigController(k8sClient, scheme, npc)
 

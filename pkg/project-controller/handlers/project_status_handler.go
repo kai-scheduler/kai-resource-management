@@ -11,9 +11,11 @@ import (
 	"strings"
 
 	kaiv1alpha1 "github.com/kai-scheduler/kai-resource-management-api/kai/v1alpha1"
+	phaseevents "github.com/kai-scheduler/kai-resource-management/pkg/common/phase-events"
 	"github.com/kai-scheduler/kai-resource-management/pkg/project-controller/common"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -25,6 +27,9 @@ type ProjectStatusResourceHandler interface {
 
 type ProjectStatusHandler struct {
 	common.WithLoggerAndCli
+
+	// recorder emits an Event each time a project's phase changes.
+	recorder events.EventRecorder
 }
 
 type ProjectConditionReason string
@@ -44,12 +49,13 @@ const (
 	PhaseDeleting = "Deleting"
 )
 
-func NewProjectStatusHandler(client client.Client) ProjectStatusHandler {
+func NewProjectStatusHandler(client client.Client, recorder events.EventRecorder) ProjectStatusHandler {
 	return ProjectStatusHandler{
 		WithLoggerAndCli: common.WithLoggerAndCli{
 			Client: client,
 			Log:    ctrl.Log.WithName("resource_handlers").WithName(common.LogProjectStatusTag),
 		},
+		recorder: recorder,
 	}
 }
 
@@ -108,12 +114,15 @@ func (handler ProjectStatusHandler) setPhase(status *kaiv1alpha1.ProjectStatus, 
 	}
 	failedHandlersReasons := []string{}
 	phase := kaiv1alpha1.Ready
+	// A project being deleted stays Deleting until it is gone, even once nothing blocks
+	// its deletion: falling back to Ready would report a recovery that never happened.
+	if onDeletion {
+		phase = PhaseDeleting
+	}
 
 	for _, condition := range status.Conditions {
 		if condition.Status == corev1.ConditionFalse {
-			if onDeletion {
-				phase = PhaseDeleting
-			} else {
+			if !onDeletion {
 				phase = kaiv1alpha1.NotReady
 			}
 
@@ -150,7 +159,7 @@ func (handler ProjectStatusHandler) updateProjectStatusIfNeeded(ctx context.Cont
 		project.Status.Namespace != projectStatusCopy.Namespace ||
 		project.Status.Phase != projectStatusCopy.Phase ||
 		project.Status.Message != projectStatusCopy.Message {
-		return handler.updateStatus(ctx, project)
+		return handler.updateStatus(ctx, project, projectStatusCopy.Phase)
 	}
 
 	newQuotaStatuses, err := json.Marshal(project.Status.NodePoolsQuotaStatuses)
@@ -164,16 +173,17 @@ func (handler ProjectStatusHandler) updateProjectStatusIfNeeded(ctx context.Cont
 		handler.Log.Error(err,
 			fmt.Sprintf("Failed to json marshal previousQuotaStatuses <%+v> - will update quota status anyway",
 				previousQuotaStatuses))
-		return handler.updateStatus(ctx, project)
+		return handler.updateStatus(ctx, project, projectStatusCopy.Phase)
 	}
 
 	if !reflect.DeepEqual(newQuotaStatuses, previousQuotaStatuses) {
-		return handler.updateStatus(ctx, project)
+		return handler.updateStatus(ctx, project, projectStatusCopy.Phase)
 	}
 	return nil
 }
 
-func (handler ProjectStatusHandler) updateStatus(ctx context.Context, project *kaiv1alpha1.Project) error {
+func (handler ProjectStatusHandler) updateStatus(ctx context.Context, project *kaiv1alpha1.Project,
+	previousPhase kaiv1alpha1.ProjectPhase) error {
 	sumNodePoolsQuotaStatusesToProjectQuotaStatus(&project.Status)
 
 	patchBytes, err := updateProjectStatusPatchBytes(project.Status)
@@ -183,6 +193,9 @@ func (handler ProjectStatusHandler) updateStatus(ctx context.Context, project *k
 		return err
 	}
 
+	// Read before patching: the patch response overwrites the status of the patched object.
+	phase := project.Status.Phase
+	message := project.Status.Message
 	patch := client.RawPatch(types.MergePatchType, patchBytes)
 	err = handler.Client.Status().Patch(ctx, project, patch)
 
@@ -196,7 +209,16 @@ func (handler ProjectStatusHandler) updateStatus(ctx context.Context, project *k
 	handler.Log.Info("Updated status of project",
 		common.LogProjectTag, project.Name,
 		common.LogNamespaceTag, project.Status.Namespace)
+	phaseevents.Record(handler.recorder, project, projectPhaseEventType(phase),
+		string(previousPhase), string(phase), message)
 	return nil
+}
+
+func projectPhaseEventType(phase kaiv1alpha1.ProjectPhase) string {
+	if phase == kaiv1alpha1.NotReady {
+		return corev1.EventTypeWarning
+	}
+	return corev1.EventTypeNormal
 }
 
 func sumNodePoolsQuotaStatusesToProjectQuotaStatus(projectStatus *kaiv1alpha1.ProjectStatus) {

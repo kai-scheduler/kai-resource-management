@@ -15,6 +15,7 @@ import (
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kai-scheduler/kai-resource-management/pkg/nodepool-controller/common"
@@ -85,7 +86,7 @@ var _ = Describe("KAI Scheduler Operand", Ordered, func() {
 		nodePool = getNodePoolFromClient(nodePoolName, fakeClient)
 
 		nodePoolControllerParams = &common.NodePoolControllerParams{}
-		npc = nodepool_controller.NewNodePoolController(fakeClient, scheme, nodePoolControllerParams)
+		npc = nodepool_controller.NewNodePoolController(fakeClient, scheme, nodePoolControllerParams, &events.FakeRecorder{})
 		npc.SetServiceMonitorEnabled(true)
 		reconcileAllNodePools(ctx, testCase.NodePools, npc, nil)
 	})
