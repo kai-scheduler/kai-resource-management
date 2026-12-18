@@ -26,6 +26,9 @@ NAME:.metadata.name,QUEUE:.spec.queue,POOL:'.metadata.labels.kai\.scheduler/node
 Almost everything reports its own problem in a status condition. Read the condition before
 reading logs.
 
+If a node has left every node pool, or will not join one, check whether a
+`ManagedNodesConfig` is excluding it: see [Nodes and exclusion](#nodes-and-exclusion-managednodesconfig).
+
 ## Installation
 
 ### `KRMConfig` is not `Ready`
@@ -287,6 +290,151 @@ recreates it.
 | `the "default" nodepool must not set labelKey or labelValue` | The catch-all selects by exclusion |
 | `labelKey ... duplicates existing nodepool` | Another node pool has that exact pair |
 | `labelKey and labelValue are immutable` | Delete and recreate instead |
+
+## Nodes and exclusion (`ManagedNodesConfig`)
+
+How exclusion works is in [excluding nodes from
+management](exclude-nodes-from-management.md), and the condition is in the [conditions
+reference](../reference/conditions-and-phases.md#managednodesconfig-conditions). Only the
+object named `kai-managed-nodes-config` is reconciled. Start with:
+
+```bash
+kubectl get managednodesconfig kai-managed-nodes-config -o jsonpath='{.status.conditions}' | jq
+kubectl get nodes -L kai.scheduler/node-pool,kai.scheduler/to-exclude
+```
+
+### A node is still in its old node pool after creating the config
+
+```bash
+kubectl get managednodesconfig kai-managed-nodes-config \
+  -o jsonpath='{.status.conditions[?(@.type=="Applied")]}' | jq
+kubectl get nodes -l kai.scheduler/to-exclude=true
+```
+
+```json
+{"type":"Applied","status":"False","reason":"ToBeExcludedNodes",
+ "message":"Some nodes need to be drained before gracefull exclusion: worker-3"}
+```
+
+`Applied` `False` with reason `ToBeExcludedNodes` means in progress, not failed. The nodes
+listed by the second command still run workloads of their current node pool, and each one
+moves to `kai-excluded-nodes` within a second or so of that work being gone. Nothing is
+evicted. See [Exclusion is
+graceful](exclude-nodes-from-management.md#exclusion-is-graceful).
+
+Do not rely on the cordon while a node drains. The exclusion marks the node unschedulable,
+but its node pool's own reconcile clears that again, so the two alternate for as long as
+the node drains: `kubectl get nodes` shows it as `Ready` or `Ready,SchedulingDisabled`
+depending on the moment, and a new KAI Scheduler pod for that node pool can still land on
+it. A `kubectl cordon` of your own is cleared the same way. To keep new work off the node,
+taint it, and remove the taint once it has moved:
+
+```bash
+kubectl taint node <node> example.com/draining=true:NoSchedule
+kubectl taint node <node> example.com/draining-
+```
+
+Trust the label over the message. The message names at most five nodes, then `and N more`,
+and is rewritten only when the condition's status or reason changes, so it can still name a
+node that has since moved.
+
+### My latest edit has no effect
+
+```bash
+kubectl get managednodesconfig kai-managed-nodes-config \
+  -o jsonpath='{.metadata.generation} {.status.observedGeneration}{"\n"}'
+```
+
+If `status.observedGeneration` is below `metadata.generation`, the controller has not acted
+on your latest edit yet. It writes the new generation on its next reconcile, so a gap that
+lasts means nodepool-controller is not running or cannot write the status. Check it:
+
+```bash
+kubectl -n kai-resource-management get deploy nodepool-controller
+kubectl -n kai-resource-management logs deploy/nodepool-controller | grep -iE 'managed nodes config|reconcile loop' | tail -20
+```
+
+If there is no `status` at all, check the name: an object with any other name is ignored.
+
+The two numbers matching means the edit was acted on, not that every node has moved: the
+status is written even when part of the reconcile failed. Read `Applied`, and the logs above.
+
+### Which nodes are excluded?
+
+```bash
+kubectl get nodes -L kai.scheduler/node-pool
+kubectl get nodes -l kai.scheduler/node-pool=kai-excluded-nodes
+```
+
+An excluded node carries `kai.scheduler/node-pool=kai-excluded-nodes`. An empty value is
+the `default` node pool, not an excluded node. A node labelled `kai.scheduler/to-exclude=true`
+is not excluded yet; it is still draining in its old node pool. See [Checking which nodes are
+excluded](exclude-nodes-from-management.md#checking-which-nodes-are-excluded).
+
+### A node was excluded that should not have been
+
+`inclusion_criteria` lists the nodes to **keep**. A node that matches no term is excluded,
+so a node usually lands here because it lacks a label the criteria require. Compare the two:
+
+```bash
+kubectl get managednodesconfig kai-managed-nodes-config -o jsonpath='{.spec.inclusion_criteria}' | jq
+kubectl get node <node> -o jsonpath='{.metadata.labels}' | jq
+```
+
+To reverse it, widen `inclusion_criteria`, or label the node so it matches. To return every
+node at once, delete the config:
+
+```bash
+kubectl delete managednodesconfig kai-managed-nodes-config
+```
+
+The controller then treats every node as included. Excluded nodes leave `kai-excluded-nodes`
+for the `default` node pool, and from there move on to any node pool whose label they carry.
+A node still draining loses `kai.scheduler/to-exclude` and stays in its pool. There is
+nothing to drain on the way back. See [Reversing
+it](exclude-nodes-from-management.md#reversing-it). If a node that was draining stays
+cordoned, see [Node pool is `Unschedulable`](#node-pool-is-unschedulable).
+
+### Workloads are keeping a node from being excluded
+
+The node keeps `kai.scheduler/to-exclude=true` while any pod KAI Scheduler placed is still
+on it: running, or bound and pending, on the KAI scheduler, and labelled for the node's
+current node pool. Pods on other schedulers do not hold it. Find the node's pool, then the
+pods:
+
+```bash
+kubectl get node worker-3 -L kai.scheduler/node-pool
+kubectl get pods -A --field-selector spec.nodeName=worker-3,spec.schedulerName=kai-scheduler \
+  -L kai.scheduler/node-pool
+```
+
+`kai-scheduler` is the default scheduler name. The pods whose `NODE-POOL` matches the node's
+are the ones holding it; for the `default` node pool both are empty.
+
+Nothing is evicted, so you can:
+
+- Wait for those workloads to finish.
+- Delete them if you need the node out now. Taint the node first, as in [A node is still
+  in its old node pool](#a-node-is-still-in-its-old-node-pool-after-creating-the-config):
+  the cordon does not hold while the node drains, so replacements can land back on it.
+- Widen `inclusion_criteria` if the node should stay after all. The marker is removed and
+  the node keeps its pool. Edit the config rather than the node's labels: relabelling a
+  draining node does not clear the marker until the config itself is next reconciled.
+
+### A node that does not match is never excluded
+
+If its node pool label equals the `partitionLabelValue` of a SchedulingShard labelled
+`kai/ignore-shard-for-krm=true`, that partition belongs to another scheduler and the config
+neither excludes nor re-includes its nodes:
+
+```bash
+kubectl get node <node> -L kai.scheduler/node-pool
+kubectl get schedulingshard -l kai/ignore-shard-for-krm=true \
+  -o custom-columns=NAME:.metadata.name,PARTITION:.spec.partitionLabelValue
+```
+
+See [Leaving a partition to another
+scheduler](../concepts/node-pools.md#leaving-a-partition-to-another-scheduler).
 
 ## Projects and departments
 
