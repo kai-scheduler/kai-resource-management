@@ -114,12 +114,15 @@ func (handler ProjectStatusHandler) setPhase(status *kaiv1alpha1.ProjectStatus, 
 	}
 	failedHandlersReasons := []string{}
 	phase := kaiv1alpha1.Ready
+	// A project being deleted stays Deleting until it is gone, even once nothing blocks
+	// its deletion: falling back to Ready would report a recovery that never happened.
+	if onDeletion {
+		phase = PhaseDeleting
+	}
 
 	for _, condition := range status.Conditions {
 		if condition.Status == corev1.ConditionFalse {
-			if onDeletion {
-				phase = PhaseDeleting
-			} else {
+			if !onDeletion {
 				phase = kaiv1alpha1.NotReady
 			}
 

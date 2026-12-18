@@ -1,0 +1,6 @@
+kind: Fixed
+body: |-
+  A project being deleted stays in phase Deleting until it is removed, instead of briefly reporting Ready
+custom:
+  Author: "eswarscode"
+  Issue: "259"

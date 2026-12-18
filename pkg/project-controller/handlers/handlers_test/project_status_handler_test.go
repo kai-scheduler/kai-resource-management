@@ -135,6 +135,20 @@ var _ = Describe("Project phase Events", func() {
 			onDeletion:        true,
 			wantEvents:        []string{"Normal Deleting Phase changed from Ready to Deleting: QueuesHandlerFailed"},
 		}),
+		Entry("a deletion with nothing blocking it is Deleting, not Ready", statusUpdate{
+			previousPhase:     kaiv1alpha1.Ready,
+			conditions:        allReady,
+			conditionsChanged: true,
+			onDeletion:        true,
+			wantEvents:        []string{"Normal Deleting Phase changed from Ready to Deleting"},
+		}),
+		Entry("a deletion whose blockers clear stays Deleting and emits nothing", statusUpdate{
+			previousPhase:     handlers.PhaseDeleting,
+			previousMessage:   string(handlers.QueuesHandlerFailed),
+			conditions:        allReady,
+			conditionsChanged: true,
+			onDeletion:        true,
+		}),
 		Entry("a new failure in the same phase emits nothing", statusUpdate{
 			previousPhase:     kaiv1alpha1.NotReady,
 			previousMessage:   string(handlers.QueuesHandlerFailed),
@@ -152,6 +166,16 @@ var _ = Describe("Project phase Events", func() {
 			patchFails:        true,
 		}),
 	)
+
+	It("keeps a project Deleting, with no message, once nothing blocks its deletion", func() {
+		project := newProject(handlers.PhaseDeleting, string(handlers.QueuesHandlerFailed), allReady)
+		handler, _ := newHandler(project, false)
+
+		Expect(handler.ReconcileStatusOnDeletion(context.Background(), project, true)).To(Succeed())
+
+		Expect(project.Status.Phase).To(Equal(kaiv1alpha1.ProjectPhase(handlers.PhaseDeleting)))
+		Expect(project.Status.Message).To(BeEmpty())
+	})
 
 	It("truncates a long message to the Events API note limit", func() {
 		failed := []kaiv1alpha1.ProjectCondition{}

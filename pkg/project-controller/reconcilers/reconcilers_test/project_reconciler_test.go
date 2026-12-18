@@ -398,7 +398,7 @@ var _ = Describe("Project Reconciler Tests", func() {
 		By("Project Status is correct after finalization", func() {
 			actualProject := kaiv1alpha1.Project{}
 			Expect(reconcilerWithDeletedObjects.GetProject(projectReconcileRequest, &actualProject)).To(Succeed())
-			Expect(actualProject.Status.Phase).To(Equal(kaiv1alpha1.Ready))
+			Expect(actualProject.Status.Phase).To(Equal(kaiv1alpha1.ProjectPhase(handlers.PhaseDeleting)))
 			Expect(actualProject.Status.Message).To(Equal(""))
 			Expect(len(actualProject.Status.Conditions)).ToNot(Equal(0))
 		})

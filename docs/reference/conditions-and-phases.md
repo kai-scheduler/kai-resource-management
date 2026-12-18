@@ -69,6 +69,7 @@ topology requires.
 | --- | --- |
 | `Ready` | Everything the project needs exists |
 | `NotReady` | Something does not. The conditions say what |
+| `Deleting` | Being deleted. Stays `Deleting` until the project is gone; `status.message` names anything still holding it |
 
 ### Project conditions
 
