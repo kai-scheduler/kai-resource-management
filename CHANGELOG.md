@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [v0.19.3] - 2026-12-20
+
+### Changed
+- Bundle KAI Scheduler v0.19.3
+
 ## [v0.19.2] - 2026-12-13
 
 ### Changed
