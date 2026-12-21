@@ -404,6 +404,46 @@ var _ = Describe("Project Reconciler Tests", func() {
 		})
 	})
 
+	It("Moves a healthy Project to Deleting, with one Event, when nothing blocks its deletion", func() {
+		recorder := events.NewFakeRecorder(10)
+		reconciler = NewProjectReconciler(k8sClient, k8sClient, scheme, projectEvents, projectConfig, recorder)
+		drainEvents := func() []string {
+			var recorded []string
+			for {
+				select {
+				case recordedEvent := <-recorder.Events:
+					recorded = append(recorded, recordedEvent)
+				default:
+					return recorded
+				}
+			}
+		}
+
+		Expect(k8sClient.Create(context.TODO(), &project)).To(Succeed())
+		_, err := reconciler.Reconcile(context.TODO(), projectReconcileRequest)
+		Expect(err).ToNot(HaveOccurred())
+
+		readyProject := kaiv1alpha1.Project{}
+		Expect(reconciler.GetProject(projectReconcileRequest, &readyProject)).To(Succeed())
+		Expect(readyProject.Status.Phase).To(Equal(kaiv1alpha1.Ready))
+		drainEvents()
+
+		// Without another finalizer the fake client removes the project as soon as ours is
+		// removed, leaving no status to assert on.
+		readyProject.Finalizers = append(readyProject.Finalizers, "other-finalizer")
+		Expect(k8sClient.Update(context.TODO(), &readyProject)).To(Succeed())
+		Expect(k8sClient.Delete(context.TODO(), &readyProject)).To(Succeed())
+
+		_, err = reconciler.Reconcile(context.TODO(), projectReconcileRequest)
+		Expect(err).ToNot(HaveOccurred())
+
+		deletedProject := kaiv1alpha1.Project{}
+		Expect(reconciler.GetProject(projectReconcileRequest, &deletedProject)).To(Succeed())
+		Expect(deletedProject.Status.Phase).To(Equal(kaiv1alpha1.ProjectPhase(handlers.PhaseDeleting)))
+		Expect(deletedProject.Status.Message).To(BeEmpty())
+		Expect(drainEvents()).To(Equal([]string{"Normal Deleting Phase changed from Ready to Deleting"}))
+	})
+
 	// Meaning the reconciler has logic to differentiate between a 'true' delete event (which is actually an update with deletion time stamp)
 	// and the event that is received after finalization is complete
 	It("Does nothing when Project is not found", func() {

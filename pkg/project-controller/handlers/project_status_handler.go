@@ -109,7 +109,9 @@ func (handler ProjectStatusHandler) setNamespace(project *kaiv1alpha1.Project) e
 }
 
 func (handler ProjectStatusHandler) setPhase(status *kaiv1alpha1.ProjectStatus, conditionsChanged bool, onDeletion bool) {
-	if !conditionsChanged {
+	// A deletion moves the phase to Deleting even when no condition changed, as happens
+	// when a healthy project is deleted with nothing blocking it.
+	if !conditionsChanged && !onDeletion {
 		return
 	}
 	failedHandlersReasons := []string{}

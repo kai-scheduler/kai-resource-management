@@ -142,6 +142,17 @@ var _ = Describe("Project phase Events", func() {
 			onDeletion:        true,
 			wantEvents:        []string{"Normal Deleting Phase changed from Ready to Deleting"},
 		}),
+		Entry("a deletion of a healthy project is Deleting even when no condition changed", statusUpdate{
+			previousPhase: kaiv1alpha1.Ready,
+			conditions:    allReady,
+			onDeletion:    true,
+			wantEvents:    []string{"Normal Deleting Phase changed from Ready to Deleting"},
+		}),
+		Entry("a deletion already Deleting with no condition change emits nothing", statusUpdate{
+			previousPhase: handlers.PhaseDeleting,
+			conditions:    allReady,
+			onDeletion:    true,
+		}),
 		Entry("a deletion whose blockers clear stays Deleting and emits nothing", statusUpdate{
 			previousPhase:     handlers.PhaseDeleting,
 			previousMessage:   string(handlers.QueuesHandlerFailed),
