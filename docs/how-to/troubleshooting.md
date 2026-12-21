@@ -318,21 +318,8 @@ kubectl get nodes -l kai.scheduler/to-exclude=true
 
 `Applied` `False` with reason `ToBeExcludedNodes` means in progress, not failed. The nodes
 listed by the second command still run workloads of their current node pool, and each one
-moves to `kai-excluded-nodes` within a second or so of that work being gone. Nothing is
-evicted. See [Exclusion is
+moves to `kai-excluded-nodes` once that work is gone. Nothing is evicted. See [Exclusion is
 graceful](exclude-nodes-from-management.md#exclusion-is-graceful).
-
-Do not rely on the cordon while a node drains. The exclusion marks the node unschedulable,
-but its node pool's own reconcile clears that again, so the two alternate for as long as
-the node drains: `kubectl get nodes` shows it as `Ready` or `Ready,SchedulingDisabled`
-depending on the moment, and a new KAI Scheduler pod for that node pool can still land on
-it. A `kubectl cordon` of your own is cleared the same way. To keep new work off the node,
-taint it, and remove the taint once it has moved:
-
-```bash
-kubectl taint node <node> example.com/draining=true:NoSchedule
-kubectl taint node <node> example.com/draining-
-```
 
 Trust the label over the message. The message names at most five nodes, then `and N more`,
 and is rewritten only when the condition's status or reason changes, so it can still name a
@@ -414,9 +401,7 @@ are the ones holding it; for the `default` node pool both are empty.
 Nothing is evicted, so you can:
 
 - Wait for those workloads to finish.
-- Delete them if you need the node out now. Taint the node first, as in [A node is still
-  in its old node pool](#a-node-is-still-in-its-old-node-pool-after-creating-the-config):
-  the cordon does not hold while the node drains, so replacements can land back on it.
+- Delete them if you need the node out now.
 - Widen `inclusion_criteria` if the node should stay after all. The marker is removed and
   the node keeps its pool. Edit the config rather than the node's labels: relabelling a
   draining node does not clear the marker until the config itself is next reconciled.
