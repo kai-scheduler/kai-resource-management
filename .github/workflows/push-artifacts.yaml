@@ -81,7 +81,15 @@ jobs:
         run: make subcharts-manifest
 
       - name: Push Helm chart
-        run: helm push ./bin/charts/kai-resource-management-$PACKAGE_VERSION.tgz oci://${DOCKER_REGISTRY}
+        # ghcr intermittently fails the tag step of `helm push` with
+        # `failed to perform "Tag" on destination: ... not found`.
+        run: |
+          for attempt in 1 2 3; do
+            helm push ./bin/charts/kai-resource-management-$PACKAGE_VERSION.tgz oci://${DOCKER_REGISTRY} && exit 0
+            echo "::warning::helm push failed (attempt $attempt of 3)"
+            sleep $((attempt * 10))
+          done
+          exit 1
 
       - name: Set up ORAS
         if: startsWith(env.PACKAGE_VERSION, 'v')
