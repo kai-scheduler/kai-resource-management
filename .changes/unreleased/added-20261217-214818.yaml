@@ -1,6 +1,6 @@
 kind: Added
 body: |-
-  Record an Event each time a NodePool or Project changes phase, so kubectl describe shows why
+  Record an Event each time a NodePool or Project changes phase; a deleting Project now stays Deleting
 custom:
   Author: "eswarscode"
   Issue: "259"
