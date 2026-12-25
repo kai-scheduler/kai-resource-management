@@ -25,5 +25,5 @@ appVersion: 0.0.0
 dependencies:
   - name: kai-scheduler
     repository: oci://ghcr.io/kai-scheduler/kai-scheduler
-    version: "0.0.0-d294b59"
+    version: "0.0.0-b3d3a88"
     condition: kai-scheduler.enabled
