@@ -24,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -54,7 +55,8 @@ func NewProjectReconciler(
 	uncachedReader client.Reader,
 	scheme *runtime.Scheme,
 	projectEvents chan event.GenericEvent,
-	config *config.ProjectReconcilerConfig) *ProjectReconciler {
+	config *config.ProjectReconcilerConfig,
+	recorder events.EventRecorder) *ProjectReconciler {
 	logger := ctrl.Log.WithName("reconcilers").WithName(common.LogProjectTag)
 
 	reconcilers := []handlers.ProjectResourceHandler{
@@ -89,7 +91,7 @@ func NewProjectReconciler(
 		handlers.NewNamespaceResourceHandler(cachedClient, config.IsOpenshift, config.CreateNamespaces)}, reconcilers...)
 
 	// always keep the project status handler as the last handler
-	statusReconciler := handlers.NewProjectStatusHandler(cachedClient)
+	statusReconciler := handlers.NewProjectStatusHandler(cachedClient, recorder)
 	return &ProjectReconciler{
 		Client:           cachedClient,
 		Log:              logger,
