@@ -5,8 +5,8 @@ responsible vulnerability disclosure.
 
 ## Supported versions
 
-The project has not published its first release. Until a release and support
-policy exist, security fixes are applied only to the `main` branch.
+See the [support matrix](SUPPORT.md#support-matrix) for the release lines
+that receive security patches.
 
 ## Reporting a vulnerability
 
