@@ -1,0 +1,28 @@
+# Copyright 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Renovate
+
+on:
+  schedule:
+    - cron: '30 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Preview updates without opening PRs
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  renovate:
+    # Policy and setup instructions live in KAI-Scheduler/hack/renovate.md.
+    uses: kai-scheduler/KAI-Scheduler/.github/workflows/renovate.yaml@eddfa6d15beb1dcd07946df21b55d2375f67b5ea
+    with:
+      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+    secrets:
+      RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
