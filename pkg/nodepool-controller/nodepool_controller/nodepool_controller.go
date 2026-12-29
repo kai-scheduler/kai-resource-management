@@ -16,6 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -39,6 +40,9 @@ type NodePoolController struct {
 	Scheme *runtime.Scheme
 	params *common.NodePoolControllerParams
 
+	// recorder emits an Event each time a node pool's phase changes.
+	recorder events.EventRecorder
+
 	// nrtEnabled is true when the NodeResourceTopology CRD is installed at startup;
 	// it gates NRT-health evaluation.
 	nrtEnabled bool
@@ -50,11 +54,12 @@ type NodePoolController struct {
 }
 
 func NewNodePoolController(client client.Client, scheme *runtime.Scheme,
-	nodePoolControllerParams *common.NodePoolControllerParams) *NodePoolController {
+	nodePoolControllerParams *common.NodePoolControllerParams, recorder events.EventRecorder) *NodePoolController {
 	return &NodePoolController{
-		Client: client,
-		Scheme: scheme,
-		params: nodePoolControllerParams,
+		Client:   client,
+		Scheme:   scheme,
+		params:   nodePoolControllerParams,
+		recorder: recorder,
 	}
 }
 
@@ -66,6 +71,7 @@ func NewNodePoolController(client client.Client, scheme *runtime.Scheme,
 //+kubebuilder:rbac:groups="",resources=nodes,verbs=get;update;watch;patch;list
 //+kubebuilder:rbac:groups="",resources=pods,verbs=get;watch;list
 //+kubebuilder:rbac:groups=kai.scheduler,resources=schedulingshards,verbs=get;list;watch;create;update;patch;delete
+//+kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch
 
 func (npc *NodePoolController) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	nodePool := &v1alpha1.NodePool{}

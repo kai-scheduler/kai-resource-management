@@ -32,6 +32,7 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/gcp"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
@@ -102,9 +103,10 @@ func main() {
 	projectEvents := make(chan event.GenericEvent)
 	defer close(projectEvents) //nolint:gocritic
 
-	createMainReconciler(mgr, projectEvents, projectReconcilerConfig)
+	recorder := mgr.GetEventRecorder("project-controller")
+	createMainReconciler(mgr, projectEvents, projectReconcilerConfig, recorder)
 	createReconcileEventTriggers(mgr, projectEvents)
-	createDepartmentReconciler(mgr)
+	createDepartmentReconciler(mgr, recorder)
 	registerValidationWebhooks(mgr, projectReconcilerConfig)
 
 	// +kubebuilder:scaffold:builder
@@ -121,8 +123,10 @@ func main() {
 }
 
 // The 'main' reconciler is the Reconciler that listens to events on Project and owned resources and reconciles them based on data in the Project resource
-func createMainReconciler(mgr manager.Manager, projectEvents chan event.GenericEvent, config *config.ProjectReconcilerConfig) {
-	if err := (reconcilers.NewProjectReconciler(mgr.GetClient(), mgr.GetAPIReader(), mgr.GetScheme(), projectEvents, config)).SetupWithManager(mgr, config); err != nil {
+func createMainReconciler(mgr manager.Manager, projectEvents chan event.GenericEvent, config *config.ProjectReconcilerConfig,
+	recorder events.EventRecorder) {
+	if err := (reconcilers.NewProjectReconciler(mgr.GetClient(), mgr.GetAPIReader(), mgr.GetScheme(), projectEvents, config,
+		recorder)).SetupWithManager(mgr, config); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", common.LogProjectTag)
 		os.Exit(1)
 	}
@@ -138,9 +142,8 @@ func createReconcileEventTriggers(mgr manager.Manager, projectEvents chan event.
 	}
 }
 
-func createDepartmentReconciler(mgr manager.Manager) {
-	err := reconcilers.NewDepartmentReconciler(mgr.GetClient(), mgr.GetAPIReader(),
-		mgr.GetEventRecorder("project-controller")).SetupWithManager(mgr)
+func createDepartmentReconciler(mgr manager.Manager, recorder events.EventRecorder) {
+	err := reconcilers.NewDepartmentReconciler(mgr.GetClient(), mgr.GetAPIReader(), recorder).SetupWithManager(mgr)
 	if err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", common.LogDepartmentTag)
 		os.Exit(1)
@@ -203,7 +206,7 @@ func registerValidationWebhooks(mgr manager.Manager, cfg *config.ProjectReconcil
 
 func printVersion() {
 	setupLog.Info(`
-	
+
                 __             _
                / /__  ____ _  (_)
               / //_/ / __  /  / /

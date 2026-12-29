@@ -203,6 +203,19 @@ See [Uninstall](../../deployments/kai-resource-management-chart/README.md#uninst
 
 ## Node pools
 
+Each time a node pool's phase changes, it gets an Event naming the old phase, the new one,
+and the status message at that moment. The Event's reason is the new phase, so you can see
+when a node pool changed and find every node pool that entered a phase:
+
+```bash
+kubectl describe nodepool h100
+kubectl get events -A --field-selector involvedObject.kind=NodePool,reason=Unschedulable
+```
+
+```text
+Warning  Unschedulable  nodepool-controller  Phase changed from Ready to Unschedulable: Scheduler is not ready
+```
+
 ### Node pool is `Empty` but the nodes look right
 
 `labelValue` is matched exactly. The usual cause is a value that looks right but is not —
@@ -427,6 +440,15 @@ scheduler](../concepts/node-pools.md#leaving-a-partition-to-another-scheduler).
 
 ```bash
 kubectl get project research -o jsonpath='{.status.conditions}' | jq
+kubectl describe project research
+```
+
+Each phase change gets an Event, a `NotReady` Warning naming the failed handlers, so
+`kubectl describe` shows when the project stopped being `Ready`. To list every project
+that did:
+
+```bash
+kubectl get events -A --field-selector involvedObject.kind=Project,reason=NotReady
 ```
 
 | Condition `False` | Meaning |

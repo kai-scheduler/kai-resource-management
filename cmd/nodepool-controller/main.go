@@ -109,7 +109,8 @@ func main() {
 	nodePoolController := nodepool_controller.NewNodePoolController(
 		mgr.GetClient(),
 		mgr.GetScheme(),
-		nodepoolControllerParams)
+		nodepoolControllerParams,
+		mgr.GetEventRecorder("nodepool-controller"))
 	err = nodePoolController.SetupWithManager(managerContext, mgr)
 	if err != nil {
 		setupLog.Error(err, "Error starting NodePoolController")

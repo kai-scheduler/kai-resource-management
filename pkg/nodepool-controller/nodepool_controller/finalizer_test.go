@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -79,7 +80,7 @@ var _ = Describe("handleNodePoolDeletionOnOwnerUninstall", func() {
 
 	Context("when no uninstall-detection GVK is configured", func() {
 		It("does not delete the nodepool and never queries the API server", func() {
-			npc := NewNodePoolController(recordingClient(), scheme, &common.NodePoolControllerParams{})
+			npc := NewNodePoolController(recordingClient(), scheme, &common.NodePoolControllerParams{}, &events.FakeRecorder{})
 
 			Expect(npc.handleNodePoolDeletionOnOwnerUninstall(ctx, nodePool)).To(BeFalse())
 			Expect(gets).To(BeEmpty())
@@ -89,7 +90,7 @@ var _ = Describe("handleNodePoolDeletionOnOwnerUninstall", func() {
 	Context("when the configured CR is absent", func() {
 		It("treats the install as gone and force-deletes the nodepool", func() {
 			npc := NewNodePoolController(recordingClient(), scheme,
-				&common.NodePoolControllerParams{UninstallDetection: ownerRef})
+				&common.NodePoolControllerParams{UninstallDetection: ownerRef}, &events.FakeRecorder{})
 
 			Expect(npc.handleNodePoolDeletionOnOwnerUninstall(ctx, nodePool)).To(BeTrue())
 			Expect(gets).To(ConsistOf(ownerGVK))
@@ -108,7 +109,7 @@ var _ = Describe("handleNodePoolDeletionOnOwnerUninstall", func() {
 					},
 				}).Build()
 			npc := NewNodePoolController(denied, scheme,
-				&common.NodePoolControllerParams{UninstallDetection: ownerRef})
+				&common.NodePoolControllerParams{UninstallDetection: ownerRef}, &events.FakeRecorder{})
 
 			Expect(npc.handleNodePoolDeletionOnOwnerUninstall(ctx, nodePool)).To(BeFalse())
 		})
@@ -117,7 +118,7 @@ var _ = Describe("handleNodePoolDeletionOnOwnerUninstall", func() {
 	Context("when the configured CR exists and is not being deleted", func() {
 		It("does not delete the nodepool", func() {
 			npc := NewNodePoolController(recordingClient(ownerObject(false)), scheme,
-				&common.NodePoolControllerParams{UninstallDetection: ownerRef})
+				&common.NodePoolControllerParams{UninstallDetection: ownerRef}, &events.FakeRecorder{})
 
 			Expect(npc.handleNodePoolDeletionOnOwnerUninstall(ctx, nodePool)).To(BeFalse())
 		})
@@ -126,7 +127,7 @@ var _ = Describe("handleNodePoolDeletionOnOwnerUninstall", func() {
 	Context("when the configured CR is being deleted", func() {
 		It("force-deletes the nodepool", func() {
 			npc := NewNodePoolController(recordingClient(ownerObject(true)), scheme,
-				&common.NodePoolControllerParams{UninstallDetection: ownerRef})
+				&common.NodePoolControllerParams{UninstallDetection: ownerRef}, &events.FakeRecorder{})
 
 			Expect(npc.handleNodePoolDeletionOnOwnerUninstall(ctx, nodePool)).To(BeTrue())
 		})

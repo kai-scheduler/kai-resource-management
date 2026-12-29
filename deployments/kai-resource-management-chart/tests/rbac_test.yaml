@@ -98,6 +98,21 @@ tests:
             resources: ["events"]
             verbs: ["create", "patch"]
 
+  - it: lets the nodepool-controller record Events through the events.k8s.io API
+    set:
+      image.registry: reg.example.com/kai
+    template: templates/nodepool-controller/clusterrole.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["events.k8s.io"]
+            resources: ["events"]
+            verbs: ["create", "patch"]
+
   - it: feature ClusterRoles disappear when their feature is off
     set:
       image.registry: reg.example.com/kai

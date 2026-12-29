@@ -14,6 +14,7 @@ import (
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 
 	"github.com/kai-scheduler/kai-resource-management/pkg/nodepool-controller/common"
@@ -112,6 +113,7 @@ var _ = Describe("NRT health through full NodePool Reconcile", func() {
 				k8sClient,
 				scheme,
 				&common.NodePoolControllerParams{},
+				&events.FakeRecorder{},
 			)
 			npc.SetServiceMonitorEnabled(true)
 			npc.SetNrtEnabled(true)
